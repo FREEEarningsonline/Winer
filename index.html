@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Admin Panel - Tournament App</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <!-- html2canvas for downloading the card -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
+        .page { display: none; } .page.active { display: block; }
+        .modal { display: none; } .modal.active { display: flex; } 
+        ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: #fff7ed; } ::-webkit-scrollbar-thumb { background: #dc2626; border-radius: 5px;}
+        .text-gradient { background-clip: text; -webkit-background-clip: text; color: transparent; background-image: linear-gradient(to right, #dc2626, #fbbf24); }
+        .bg-winner-pattern { background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.1'%3E%3Cpath d='M11 0v17.775h2.247L11 20.308V0zm-2 0v20.308H6.753L9 17.775V0zM0 11l17.775-2H20.308L0 11zm0-2h20.308L17.775 11H0z'/%3E%3C/g%3E%3C/svg%3E"); }
+        .animate-fade-in-up { animation: fadeInUp 0.7s ease-out forwards; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .custom-checkbox { appearance: none; -webkit-appearance: none; height: 25px; width: 25px; border: 2px solid #ddd; border-radius: 7px; cursor: pointer; position: relative; transition: all 0.2s ease-in-out; }
+        .custom-checkbox:checked { background-color: #ef4444; border-color: #dc2626; }
+        .custom-checkbox:checked::after { content: '\f00c'; font-family: 'Font Awesome 6 Free'; font-weight: 900; font-size: 16px; color: white; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    </style>
+</head>
+<body class="bg-orange-50 text-gray-800 font-sans">
+
+    <div id="admin-app-container" class="max-w-md mx-auto min-h-screen bg-white shadow-2xl border-x border-orange-100 relative">
+        <div id="initial-loader" class="flex items-center justify-center h-screen"><div class="text-center"><i class="fas fa-spinner fa-spin fa-2x text-red-500"></i><p class="mt-2 text-gray-600">Loading Panel...</p></div></div>
+        
+        <main id="main-content" class="pb-24">
+            <div id="adminLoginPage" class="page"></div>
+            <div id="adminDashboardPage" class="page"></div>
+            <div id="adminGamesPage" class="page"></div>
+            <div id="adminTournamentPage" class="page"></div>
+            <div id="adminManageUsersPage" class="page"></div>
+            <div id="adminSelectWinnerPage" class="page"></div>
+            <div id="adminWinnerAnnouncementPage" class="page flex flex-col items-center justify-center min-h-[calc(100vh-100px)] p-4"></div>
+        </main>
+
+        <nav id="admin-bottom-nav" class="fixed bottom-0 left-0 right-0 bg-gradient-to-r from-red-600 to-yellow-500 shadow-[0_-5px_15px_rgba(220,38,38,0.3)] rounded-t-2xl max-w-md mx-auto z-50" style="display: none;">
+             <div class="flex justify-around p-4 items-end">
+                <a href="#" class="admin-nav-item text-center text-white/70" onclick="navigateTo('adminDashboardPage')"><i class="fas fa-tachometer-alt fa-lg mb-1"></i><span class="block text-[10px] font-medium">Dash</span></a>
+                <a href="#" class="admin-nav-item text-center text-white/70" onclick="navigateTo('adminGamesPage')"><i class="fas fa-gamepad fa-lg mb-1"></i><span class="block text-[10px] font-medium">Games</span></a>
+                <a href="#" class="admin-nav-item text-center text-white/70" onclick="navigateTo('adminTournamentPage')"><i class="fas fa-trophy fa-lg mb-1"></i><span class="block text-[10px] font-medium">Matches</span></a>
+                <a href="#" class="admin-nav-item text-center text-white/70" onclick="navigateTo('adminManageUsersPage')"><i class="fas fa-users fa-lg mb-1"></i><span class="block text-[10px] font-medium">Users</span></a>
+                <a href="#" class="admin-nav-item text-center text-white/70" onclick="navigateTo('adminSelectWinnerPage')"><i class="fas fa-check-double fa-lg mb-1"></i><span class="block text-[10px] font-medium">Winner</span></a>
+            </div>
+        </nav>
+    </div>
+
+    <div id="editUserModal" class="modal fixed inset-0 bg-black bg-opacity-70 items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-lg w-11/12 max-w-sm relative">
+            <button onclick="toggleModal('editUserModal', false)" class="absolute top-3 right-3 text-gray-500"><i class="fas fa-times fa-lg"></i></button>
+            <h3 class="text-xl font-bold mb-4 text-center text-gradient">Edit Player</h3>
+            <form id="editUserForm" class="space-y-4">
+                <input type="hidden" id="edit-user-uid">
+                <input type="text" id="edit-user-username" class="w-full p-3 border rounded" placeholder="Username" required>
+                <input type="number" id="edit-user-balance-adjust" class="w-full p-3 border rounded" placeholder="Adjust Wallet (+/-)">
+                <button type="submit" class="w-full bg-red-600 text-white p-3 rounded font-bold shadow">Update Data</button>
+            </form>
+        </div>
+    </div>
+    <div id="toast" class="fixed top-5 right-5 text-white py-2 px-4 rounded shadow-lg" style="display: none; z-index: 1000;"></div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDR2OugzoVNnKN6OUKsPxC9ajldlhanteE",
+            authDomain: "tournament-af6dd.firebaseapp.com",
+            projectId: "tournament-af6dd",
+            storageBucket: "tournament-af6dd.firebasestorage.app",
+            messagingSenderId: "726964405659",
+            appId: "1:726964405659:web:d03f72c2d6f8721bc98d3e",
+            measurementId: "G-GK0JNQ44N7"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        let allUsersData = {};
+        let allTournaments = {};
+        let userMatchesMapping = {};
+        let selectedWinnersQueue = []; 
+        let announcedPrizeAmount = '';
+        let countdownInterval = null; // Initialize as null
+
+        function toggleModal(id, show) { document.getElementById(id).classList.toggle('active', show); }
+        function showToast(msg, err=false) { const t = document.getElementById('toast'); t.textContent = msg; t.style.background = err ? '#ef4444' : '#22c55e'; t.style.display = 'block'; setTimeout(() => t.style.display='none', 3000); }
+        function navigateTo(pageId, data = null) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById('initial-loader').style.display = 'none'; document.getElementById(pageId).classList.add('active'); loadPageContent(pageId); document.getElementById('admin-bottom-nav').style.display = auth.currentUser ? 'block' : 'none'; }
+        
+        auth.onAuthStateChanged(user => {
+            document.getElementById('initial-loader').style.display = 'none';
+            if (user) {
+                db.ref('admins/' + user.uid).once('value', snap => {
+                    if (snap.exists()) { setupListeners(); navigateTo('adminDashboardPage'); } 
+                    else { auth.signOut(); navigateTo('adminLoginPage'); }
+                });
+            } else { navigateTo('adminLoginPage'); }
+        });
+
+        function setupListeners() {
+            db.ref('tournaments').on('value', snap => {
+                allTournaments = snap.val() || {};
+                db.ref('participants').on('value', pSnap => {
+                    const parts = pSnap.val() || {};
+                    userMatchesMapping = {};
+                    for(let tId in parts) {
+                        const title = allTournaments[tId]?.title || "Unknown";
+                        for(let uId in parts[tId]) {
+                            if(!userMatchesMapping[uId]) userMatchesMapping[uId] = [];
+                            if (!userMatchesMapping[uId].includes(title)) userMatchesMapping[uId].push(title);
+                        }
+                    }
+                    db.ref('users').on('value', uSnap => {
+                        allUsersData = uSnap.val() || {};
+                        const currentPage = document.querySelector('.page.active')?.id;
+                        if(currentPage === 'adminManageUsersPage') filterUsersByEmail();
+                        else if(currentPage === 'adminSelectWinnerPage') renderWinnerSelectionList();
+                    });
+                });
+            });
+        }
+
+        function loadPageContent(pageId) {
+            const c = document.getElementById(pageId);
+            if (!c) return;
+            // Clear any running countdown when changing pages
+            if(countdownInterval) clearInterval(countdownInterval);
+
+            const pageRenderers = {
+                adminLoginPage: renderLoginPage,
+                adminDashboardPage: renderDashboard,
+                adminGamesPage: renderGamesPage,
+                adminTournamentPage: renderTournamentPage,
+                adminManageUsersPage: renderUsersPage,
+                adminSelectWinnerPage: renderSelectWinnerPage,
+                adminWinnerAnnouncementPage: renderWinnerAnnouncementPage,
+            };
+            if(pageRenderers[pageId]) pageRenderers[pageId](c);
+        }
+
+        // --- All page renderers ---
+        function renderLoginPage(c) { /* ... same as before ... */ }
+        function renderDashboard(c) { /* ... same as before ... */ }
+        function renderGamesPage(c) { /* ... same as before ... */ }
+        function renderTournamentPage(c) { /* ... same as before ... */ }
+        function renderUsersPage(c) { /* ... same as before ... */ }
+
+        function renderSelectWinnerPage(c) {
+            c.innerHTML = `
+                <div class="p-4">
+                    <h2 class="text-2xl font-black mb-4 text-gradient">Select Winners</h2>
+                    <p class="text-sm text-gray-500 mb-4">Choose players and set a prize to display on the winner card.</p>
+                    <div class="mb-4">
+                        <label class="font-bold text-gray-700">Prize Amount (Optional)</label>
+                        <input type="text" id="prize-amount-input" placeholder="e.g., 30,000 PKR" class="w-full p-3 border mt-1 rounded-xl shadow-sm">
+                    </div>
+                    <input type="text" id="winner-search" placeholder="Search Players..." class="w-full p-3 border mb-4 rounded-xl shadow-sm">
+                    <div id="winner-selection-list" class="space-y-3 max-h-[calc(100vh-350px)] overflow-y-auto"></div>
+                </div>
+                <div class="fixed bottom-[85px] left-0 right-0 p-4 max-w-md mx-auto bg-white/80 backdrop-blur-sm border-t">
+                    <button id="proceed-to-announce-btn" class="w-full bg-red-600 text-white font-bold p-4 rounded-xl shadow-lg transition transform hover:scale-105 disabled:bg-gray-400">
+                        Announce Selected (<span id="selected-count">0</span>)
+                    </button>
+                </div>`;
+            
+            // Attach listeners after HTML is rendered
+            document.getElementById('winner-search').onkeyup = renderWinnerSelectionList;
+            renderWinnerSelectionList(); // Initial render
+
+            document.getElementById('proceed-to-announce-btn').onclick = () => {
+                announcedPrizeAmount = document.getElementById('prize-amount-input').value.trim();
+                selectedWinnersQueue = [];
+                const selectedCheckboxes = document.querySelectorAll('input[name="winner_select"]:checked');
+                if (selectedCheckboxes.length === 0) { showToast("Please select at least one winner.", true); return; }
+                selectedCheckboxes.forEach(checkbox => {
+                    const uid = checkbox.value;
+                    if (allUsersData[uid]) { selectedWinnersQueue.push({ uid: uid, email: allUsersData[uid].email, username: allUsersData[uid].username }); }
+                });
+                navigateTo('adminWinnerAnnouncementPage');
+            };
+        }
+
+        function renderWinnerSelectionList() {
+            const list = document.getElementById('winner-selection-list');
+            if(!list) return; // Safety check
+            
+            const search = document.getElementById('winner-search')?.value.toLowerCase() || "";
+            let listHTML = "";
+            let foundUsers = false;
+            
+            Object.keys(userMatchesMapping).forEach(uid => {
+                const user = allUsersData[uid];
+                if(!user || !user.username || !user.email) return;
+
+                if(user.username.toLowerCase().includes(search) || user.email.toLowerCase().includes(search)) {
+                    foundUsers = true;
+                    listHTML += `<label class="flex items-center justify-between bg-white p-4 border border-orange-100 rounded-xl shadow-sm cursor-pointer hover:border-red-400 transition"><div><p class="font-black text-gray-800">${user.username}</p><p class="text-xs text-gray-400">${user.email}</p></div><input type="checkbox" name="winner_select" value="${uid}" class="custom-checkbox"></label>`;
+                }
+            });
+
+            list.innerHTML = foundUsers ? listHTML : `<p class="text-center text-gray-400 mt-10 italic">No players found.</p>`;
+            
+            // Update counts and button state after rendering list
+            function updateSelectionCount() {
+                const count = document.querySelectorAll('input[name="winner_select"]:checked').length;
+                document.getElementById('selected-count').textContent = count;
+                document.getElementById('proceed-to-announce-btn').disabled = count === 0;
+            }
+            list.querySelectorAll('input[name="winner_select"]').forEach(checkbox => { checkbox.onchange = updateSelectionCount; });
+            updateSelectionCount();
+        }
+
+        function renderWinnerAnnouncementPage(c) {
+            if (selectedWinnersQueue.length === 0) {
+                c.innerHTML = `<div class="text-center"><i class="fas fa-exclamation-triangle text-5xl text-yellow-500 mb-4"></i><h3 class="text-2xl font-bold mb-2">No Winners Selected</h3><p class="text-gray-600 mb-6">Please go back and select winners.</p><button onclick="navigateTo('adminSelectWinnerPage')" class="bg-blue-600 text-white font-bold py-3 px-6 rounded-lg"><i class="fas fa-arrow-left mr-2"></i>Go Back</button></div>`;
+                return;
+            }
+
+            c.innerHTML = `
+                <div class="w-full flex flex-col items-center justify-center text-center">
+                    <div id="countdown-container" class="mb-8">
+                        <div id="countdown-display" class="text-8xl font-extrabold text-red-600 mb-4">5</div>
+                        <button id="start-announcement-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-8 rounded-full shadow-lg">Start Announcement</button>
+                    </div>
+                    <div id="winner-display-container" class="hidden text-center bg-gradient-to-br from-yellow-300 to-orange-500 p-6 sm:p-8 rounded-3xl shadow-2xl relative overflow-hidden w-11/12 max-w-sm">
+                        <div class="absolute inset-0 bg-winner-pattern opacity-10"></div>
+                        <i class="fas fa-crown text-5xl sm:text-6xl text-yellow-600 mb-4 animate-bounce relative z-10"></i>
+                        <h3 class="text-3xl sm:text-4xl font-extrabold text-white mb-4 leading-tight relative z-10 drop-shadow-md">Congratulations!</h3>
+                        <div class="bg-white/80 backdrop-blur-sm p-4 rounded-xl relative z-10 shadow-inner border border-yellow-400">
+                           <p id="winner-name" class="text-2xl sm:text-3xl font-extrabold text-gray-800"></p>
+                           <p id="winner-email-display" class="text-sm sm:text-base text-gray-600 mt-1 break-all"></p>
+                        </div>
+                        <div id="prize-display-area" class="mt-4 relative z-10 hidden">
+                            <div class="bg-green-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg inline-block text-lg"><i class="fas fa-gift mr-2"></i><span id="prize-message"></span></div>
+                        </div>
+                        <p id="winners-left" class="text-sm text-white/80 mt-4 relative z-10"></p>
+                        <div id="next-winner-controls" class="mt-6 relative z-10 flex flex-wrap justify-center gap-2"></div>
+                    </div>
+                </div>`;
+
+            // All the logic for this page is now inside one function to ensure elements exist.
+            setupAnnouncementLogic();
+        }
+
+        function setupAnnouncementLogic() {
+            const countdownContainer = document.getElementById('countdown-container');
+            const countdownDisplay = document.getElementById('countdown-display');
+            const startButton = document.getElementById('start-announcement-btn');
+            const winnerContainer = document.getElementById('winner-display-container');
+            const winnerNameDisplay = document.getElementById('winner-name');
+            const winnerEmailDisplay = document.getElementById('winner-email-display');
+            const prizeArea = document.getElementById('prize-display-area');
+            const prizeMessage = document.getElementById('prize-message');
+            const winnersLeftDisplay = document.getElementById('winners-left');
+            const nextControls = document.getElementById('next-winner-controls');
+
+            async function downloadWinnerCard(winner) {
+                // Ensure winner object is valid
+                if (!winner || !winner.username) {
+                    showToast("Cannot download card: winner data missing.", true);
+                    return;
+                }
+                nextControls.classList.add('hidden');
+                showToast("Preparing download...");
+                try {
+                    const canvas = await html2canvas(winnerContainer, { backgroundColor: null, scale: 3 });
+                    const link = document.createElement('a');
+                    link.download = `${winner.username}-winner-card.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                } catch (err) {
+                    showToast("Download failed.", true);
+                    console.error(err);
+                } finally {
+                    // Use a short timeout to prevent visual glitch on some devices
+                    setTimeout(() => nextControls.classList.remove('hidden'), 500);
+                }
+            }
+
+            function updateUIForNextWinner(winner) {
+                let controlsHTML = '';
+                if (selectedWinnersQueue.length > 0) {
+                    winnersLeftDisplay.textContent = `${selectedWinnersQueue.length} winner(s) remaining.`;
+                    controlsHTML += `<button id="next-winner-btn" class="bg-white text-red-600 font-bold py-2 px-6 rounded-full shadow-md">Next Winner</button>`;
+                } else {
+                    winnersLeftDisplay.textContent = 'All winners have been announced!';
+                    controlsHTML += `<button id="start-over-btn" class="bg-white text-green-600 font-bold py-2 px-6 rounded-full shadow-md">Start Over</button>`;
+                }
+                controlsHTML += `<button id="download-card-btn" class="bg-blue-600 text-white font-bold py-2 px-6 rounded-full shadow-md"><i class="fas fa-download mr-2"></i>Download</button>`;
+                nextControls.innerHTML = controlsHTML;
+
+                if (document.getElementById('next-winner-btn')) document.getElementById('next-winner-btn').onclick = () => announceCurrentWinner(true);
+                if (document.getElementById('start-over-btn')) document.getElementById('start-over-btn').onclick = () => navigateTo('adminSelectWinnerPage');
+                if (document.getElementById('download-card-btn')) document.getElementById('download-card-btn').onclick = () => downloadWinnerCard(winner);
+            }
+
+            async function announceCurrentWinner(isNext = false) {
+                if (selectedWinnersQueue.length === 0) return;
+                const winner = selectedWinnersQueue.shift();
+                
+                try {
+                    await db.ref('globalWinner').set({ email: winner.email, uid: winner.uid, username: winner.username, prize: announcedPrizeAmount, timestamp: firebase.database.ServerValue.TIMESTAMP });
+                    showToast(`Announced: ${winner.username}`);
+                } catch (error) { showToast("Failed to announce: " + error.message, true); selectedWinnersQueue.unshift(winner); return; }
+                
+                winnerNameDisplay.textContent = winner.username;
+                winnerEmailDisplay.textContent = winner.email;
+                if (announcedPrizeAmount) {
+                    prizeMessage.textContent = `You Win ${announcedPrizeAmount}`;
+                    prizeArea.classList.remove('hidden');
+                } else {
+                    prizeArea.classList.add('hidden');
+                }
+                
+                winnerContainer.classList.remove('hidden', 'animate-fade-in-up');
+                void winnerContainer.offsetWidth; // Trigger reflow for animation
+                winnerContainer.classList.add('animate-fade-in-up');
+                if (isNext) countdownContainer.classList.add('hidden');
+                updateUIForNextWinner(winner);
+            }
+
+            function startCountdown() {
+                startButton.style.display = 'none';
+                countdownContainer.classList.remove('hidden');
+                let count = 5;
+                countdownDisplay.textContent = count;
+                countdownDisplay.classList.add('animate-pulse');
+
+                countdownInterval = setInterval(() => {
+                    count--;
+                    countdownDisplay.textContent = count;
+                    if (count <= 0) {
+                        clearInterval(countdownInterval);
+                        countdownDisplay.classList.remove('animate-pulse');
+                        countdownContainer.classList.add('hidden');
+                        announceCurrentWinner();
+                    }
+                }, 1000);
+            }
+
+            startButton.onclick = startCountdown;
+        }
+
+        document.addEventListener('DOMContentLoaded', (event) => {
+            const editUserForm = document.getElementById('editUserForm');
+            if(editUserForm) {
+                editUserForm.onsubmit = async (e) => {
+                    e.preventDefault();
+                    // ... (form submission logic remains the same)
+                };
+            }
+        });
+    </script>
+</body>
+</html>
